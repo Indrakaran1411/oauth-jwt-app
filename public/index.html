@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OAuth JWT Flow Demonstration</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-color: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --border: #334155;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            background: var(--surface);
+            border-radius: 16px;
+            padding: 2.5rem;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            border: 1px solid var(--border);
+        }
+        h1 {
+            margin-top: 0;
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+        p {
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--primary);
+            color: white;
+            padding: 0.875rem 1.5rem;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 1rem;
+            margin-top: 1rem;
+        }
+        .btn:hover {
+            background-color: var(--primary-hover);
+            transform: translateY(-2px);
+        }
+        .btn-success {
+            background-color: var(--success);
+        }
+        .btn-success:hover {
+            background-color: #059669;
+        }
+        .step {
+            margin-bottom: 2rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border);
+            animation: fadeIn 0.5s ease-out;
+        }
+        .step:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .step-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 1rem;
+        }
+        .step-header h2 {
+            margin: 0;
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+        .step-badge {
+            background: rgba(99, 102, 241, 0.2);
+            color: #818cf8;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+        pre {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 1.25rem;
+            border-radius: 8px;
+            overflow-x: auto;
+            color: #a7f3d0;
+            font-size: 0.875rem;
+            border: 1px solid var(--border);
+            margin-top: 1rem;
+        }
+        .hidden {
+            display: none !important;
+        }
+        #tokenDisplay {
+            word-break: break-all;
+            white-space: pre-wrap;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Auth Flow Visualizer</h1>
+        
+        <!-- Step 1: Login -->
+        <div class="step" id="step1">
+            <div class="step-header">
+                <div class="step-badge">1</div>
+                <h2>Authenticate with Google</h2>
+            </div>
+            <p>Kick off the OAuth flow. We'll send you to Google's servers to approve access. Once approved, Google will redirect you back to our server, which will mint a secure JWT and return it to you.</p>
+            <a href="/auth/google" class="btn">Login with Google</a>
+        </div>
+
+        <!-- Step 2: Display Token -->
+        <div class="step hidden" id="step2">
+            <div class="step-header">
+                <div class="step-badge">2</div>
+                <h2>Token Received!</h2>
+            </div>
+            <p>Authentication successful. Here is the JSON Web Token (JWT) that our server generated for you:</p>
+            <pre id="tokenDisplay"></pre>
+            
+            <a href="/" class="btn" style="background-color: transparent; border: 1px solid var(--border); margin-top: 1rem;" onclick="localStorage.removeItem('jwt_token');">Sign Out / Clear Token</a>
+        </div>
+
+        <!-- Step 3: Fetch Data -->
+        <div class="step hidden" id="step3">
+            <div class="step-header">
+                <div class="step-badge">3</div>
+                <h2>Access Protected API</h2>
+            </div>
+            <p>Now, we can prove our identity to the backend. Click the button below to request data from the protected <code>/auth/dashboard</code> route. The token will be automatically attached to the request headers.</p>
+            <button class="btn btn-success" id="fetchDashboardBtn">Fetch Dashboard Data</button>
+            
+            <div id="dashboardResult" class="hidden" style="margin-top: 1.5rem;">
+                <p style="margin-bottom: 0.5rem; color: var(--text);">Server Response:</p>
+                <pre id="dashboardData" style="margin-top: 0;"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Extract token from URL if it exists
+        const urlParams = new URLSearchParams(window.location.search);
+        const tokenFromUrl = urlParams.get('token');
+        let storedToken = localStorage.getItem('jwt_token');
+
+        if (tokenFromUrl) {
+            localStorage.setItem('jwt_token', tokenFromUrl);
+            // Clean up the URL so it looks nice
+            window.history.replaceState({}, document.title, window.location.pathname);
+            storedToken = tokenFromUrl;
+        }
+
+        // Setup the UI state based on whether we have a token
+        if (storedToken) {
+            document.getElementById('step1').classList.add('hidden');
+            document.getElementById('step2').classList.remove('hidden');
+            document.getElementById('step3').classList.remove('hidden');
+            document.getElementById('tokenDisplay').textContent = storedToken;
+        }
+
+        // Handle the dashboard request
+        document.getElementById('fetchDashboardBtn')?.addEventListener('click', async () => {
+            const btn = document.getElementById('fetchDashboardBtn');
+            btn.textContent = 'Fetching...';
+            btn.disabled = true;
+
+            try {
+                // Attach the JWT to the Authorization header
+                const response = await fetch('/auth/dashboard', {
+                    headers: {
+                        'Authorization': `Bearer ${storedToken}`
+                    }
+                });
+                
+                const data = await response.json();
+                
+                document.getElementById('dashboardResult').classList.remove('hidden');
+                document.getElementById('dashboardData').textContent = JSON.stringify(data, null, 2);
+                
+                // Color code the response based on success/failure
+                if (response.ok) {
+                    document.getElementById('dashboardData').style.color = '#a7f3d0';
+                } else {
+                    document.getElementById('dashboardData').style.color = '#fca5a5';
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                btn.textContent = 'Fetch Dashboard Data';
+                btn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
